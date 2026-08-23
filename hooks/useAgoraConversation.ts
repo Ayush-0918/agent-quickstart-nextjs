@@ -119,11 +119,18 @@ export function useAgoraConversation({ agoraData, rtmClient }: { agoraData: any,
   useClientEvent(client, 'user-published', async (user, mediaType) => {
     if (mediaType === 'audio') {
       try {
-        await client.subscribe(user, mediaType);
+        if (!user.audioTrack) {
+          await client.subscribe(user, mediaType);
+        }
         user.audioTrack?.play();
         console.log(`Subscribed and playing remote audio track for user: ${user.uid}`);
       } catch (err) {
-        console.error('Failed to subscribe remote audio track:', err);
+        console.error('Failed to subscribe/play remote audio track:', err);
+        // Fallback: play if track exists despite subscription error (e.g. already subscribed)
+        if (user.audioTrack) {
+          user.audioTrack.play();
+          console.log(`Fallback play succeeded for already subscribed user: ${user.uid}`);
+        }
       }
     }
   });
