@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { usePublish, useClientEvent, RemoteUser } from 'agora-rtc-react';
+import { usePublish, useClientEvent, RemoteAudioTrack } from 'agora-rtc-react';
 import { AgentState } from 'agora-agent-client-toolkit';
 import { AgentVisualizer } from 'agora-agent-uikit';
 import { MicButtonWithVisualizer } from 'agora-agent-uikit/rtc';
@@ -1011,11 +1011,11 @@ export default function ConversationComponent({
                 </div>
               )}
               
-              {/* Audio sinks — visually hidden but NOT display:none so browser autoplay works */}
+              {/* Audio playback — using RemoteAudioTrack directly for bulletproof autoplay */}
               {remoteUsers.map((user) => (
-                <div key={user.uid} className="absolute opacity-0 pointer-events-none" aria-hidden="true">
-                  <RemoteUser user={user} playAudio={true} playVideo={false} />
-                </div>
+                user.audioTrack ? (
+                  <RemoteAudioTrack key={user.uid} play={true} track={user.audioTrack} />
+                ) : null
               ))}
             </div>
           </div>
