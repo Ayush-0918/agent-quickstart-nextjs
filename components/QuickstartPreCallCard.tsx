@@ -15,25 +15,27 @@ export function QuickstartPreCallCard({
   onStartConversation,
 }: QuickstartPreCallCardProps) {
   return (
-    <div
-      className="mx-auto flex w-[min(92vw,26.25rem)] animate-fade-up flex-col items-center rounded-[20px] border border-[#2b2b2b] px-10 py-10 text-center shadow-[0_10px_24px_rgba(0,0,0,0.28)]"
-      style={{
-        backgroundImage:
-          'linear-gradient(164.988deg, rgba(54,54,54,0.2) 1.0596%, rgba(0,0,0,0) 96.089%), linear-gradient(90deg, rgb(16,16,16) 0%, rgb(16,16,16) 100%)',
-      }}
-    >
-      <h1 className="text-[28px] font-medium leading-[1.2] text-white">
-        Try Agora&apos;s Voice Agent
+    <div className="liquid-panel relative mx-auto flex w-[min(92vw,28rem)] animate-fade-up flex-col items-center overflow-hidden rounded-3xl border border-white/12 px-7 py-8 text-center shadow-[0_28px_90px_rgba(0,0,0,0.42)] sm:px-10 sm:py-10">
+      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/55 to-transparent" />
+      <div className="relative mb-7 flex h-20 w-20 items-center justify-center rounded-full border border-cyan-200/25 bg-cyan-200/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.36),0_0_58px_rgba(34,211,238,0.22)]">
+        <div className="absolute inset-2 rounded-full border border-violet-200/20" />
+        <div className="h-9 w-9 rounded-full bg-[radial-gradient(circle_at_35%_25%,rgba(255,255,255,0.95),rgba(103,232,249,0.7)_28%,rgba(124,58,237,0.38)_62%,rgba(15,23,42,0.2))] shadow-[0_0_34px_rgba(34,211,238,0.38)]" />
+      </div>
+      <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.26em] text-cyan-100/70">
+        Agora Conversational AI
+      </p>
+      <h1 className="max-w-sm text-[2rem] font-semibold leading-[1.05] text-white sm:text-[2.35rem]">
+        Enter the live voice arena
       </h1>
-      <p className="mt-[14px] text-sm font-medium leading-6 text-muted-foreground">
-        Built on Agora&apos;s flagship Conversational AI engine, for effortless
-        agentic conversations.
+      <p className="mt-4 max-w-[22rem] text-sm font-medium leading-6 text-slate-300">
+        Premium real-time agents, spatial transcript, and a focused interview
+        room built on Agora&apos;s voice engine.
       </p>
 
       <Button
         onClick={onStartConversation}
         disabled={isLoading}
-        className="mt-12 h-10 w-full rounded-lg border border-primary bg-primary text-sm font-medium text-black hover:border-white hover:bg-white hover:text-black disabled:hover:border-primary disabled:hover:bg-primary disabled:hover:text-black"
+        className="mt-10 h-12 w-full rounded-2xl border border-cyan-200/35 bg-cyan-300 text-sm font-semibold text-slate-950 shadow-[0_0_40px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all hover:border-white hover:bg-white hover:shadow-[0_0_52px_rgba(255,255,255,0.24)] disabled:hover:border-cyan-200/35 disabled:hover:bg-cyan-300"
         aria-label={
           isLoading
             ? 'Starting conversation with AI agent'
@@ -49,7 +51,7 @@ export function QuickstartPreCallCard({
           'Start Conversation'
         )}
       </Button>
-      {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
+      {error && <p className="mt-4 text-xs font-medium text-red-200">{error}</p>}
     </div>
   );
 }

@@ -2,29 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Light theme (default). Dark tokens apply when the OS prefers dark mode. */
+/* ─────────────────────────────────────────────
+   Light theme (default).
+   ───────────────────────────────────────────── */
 :root {
   color-scheme: light;
-
-  /* --- Agora light token set --- */
 
   /* Backgrounds */
   --background:       220 20% 98%;
   --surface:          220 18% 96%;
   --surface-elevated: 220 16% 94%;
 
-  /* Semantic surface aliases */
   --card:             0 0% 100%;
   --card-foreground:  220 25% 12%;
   --popover:          0 0% 100%;
   --popover-foreground: 220 25% 12%;
   --muted:            220 14% 94%;
 
-  /* Borders / inputs */
   --border:           220 13% 88%;
   --input:            220 13% 88%;
 
-  /* Foreground */
   --foreground:       220 25% 12%;
   --muted-foreground: 220 10% 42%;
 
@@ -32,32 +29,24 @@
   --primary:            194 100% 42%;
   --primary-foreground: 220 25% 12%;
 
-  /* Secondary — quiet surface-level control */
   --secondary:            220 14% 94%;
   --secondary-foreground: 220 25% 12%;
 
-  /* Accent — same hue as primary */
   --accent:            194 100% 42%;
   --accent-foreground: 220 25% 12%;
 
-  /* Destructive — end call, error states only */
   --destructive:            0 72% 52%;
   --destructive-foreground: 0 0% 100%;
 
-  /* Focus ring */
   --ring: 194 100% 42%;
-
-  /* Radius base (8px) */
   --radius: 0.5rem;
 
-  /* Charts */
   --chart-1: 194 100% 42%;
   --chart-2: 220 10% 45%;
   --chart-3: 220 10% 35%;
   --chart-4: 0 72% 52%;
   --chart-5: 150 50% 40%;
 
-  /* Sidebar */
   --sidebar-background:         0 0% 100%;
   --sidebar-foreground:         220 25% 12%;
   --sidebar-primary:            194 100% 42%;
@@ -67,23 +56,19 @@
   --sidebar-border:             220 13% 88%;
   --sidebar-ring:               194 100% 42%;
 
-  /*
-   * AgentVisualizer: same order as dark — cool/primary at bar bottom, soft mid, purple at top.
-   * Light: blue ≈ cyan role; dark: overridden below (cyan → soft → purple).
-   */
   --viz-stop-1: 225 92% 50%;
   --viz-stop-2: 220 14% 78%;
   --viz-stop-3: 285 58% 48%;
 
-  /* Font */
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
+/* ─────────────────────────────────────────────
+   Dark theme (OS-level preference)
+   ───────────────────────────────────────────── */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-
-    /* --- Agora dark token set --- */
 
     --background:       220 14% 5%;
     --surface:          220 12% 9%;
@@ -130,42 +115,311 @@
     --sidebar-border:             220 10% 18%;
     --sidebar-ring:               194 100% 50%;
 
-    /* Agent visualizer accent ramp used by the current conversation UI. */
     --viz-stop-1: 194 100% 58%;
     --viz-stop-2: 215 42% 72%;
     --viz-stop-3: 272 62% 72%;
   }
 }
 
+/* ─────────────────────────────────────────────
+   Base
+   ───────────────────────────────────────────── */
 body {
   font-family: var(--font-sans);
   color: hsl(var(--foreground));
   background-color: hsl(var(--background));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* --- Entry animations --- */
-
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* ─────────────────────────────────────────────
+   Shell — forces dark colour-scheme for all
+   children so system UI (scrollbars etc.) follow.
+   ───────────────────────────────────────────── */
+.interview-shell {
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse at 12% 8%,  rgba(34, 211, 238, 0.14), transparent 30rem),
+    radial-gradient(ellipse at 82% 5%,  rgba(124, 58, 237, 0.17), transparent 34rem),
+    radial-gradient(ellipse at 50% 95%, rgba(251, 191, 36, 0.06), transparent 26rem),
+    linear-gradient(155deg, #04060c 0%, #080c14 48%, #020408 100%);
 }
 
-.animate-fade-up {
-  animation: fade-up 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+/* ─────────────────────────────────────────────
+   Ambient breathing orbs
+   ───────────────────────────────────────────── */
+.arena-ambient {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 
-.animate-fade-up-d1 { animation-delay: 60ms; }
-.animate-fade-up-d2 { animation-delay: 120ms; }
-.animate-fade-up-d3 { animation-delay: 180ms; }
+.arena-ambient::before,
+.arena-ambient::after {
+  content: '';
+  position: absolute;
+  width: 42rem;
+  height: 42rem;
+  border-radius: 9999px;
+  filter: blur(80px);
+  opacity: 0.22;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
 
-/* --- MicButtonWithVisualizer: force a true circle ---
-   The parent flex can stretch the <button> unevenly. */
+.arena-ambient::before {
+  left: -14rem;
+  top: 4rem;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.72), transparent 70%);
+  animation: ambient-drift 20s ease-in-out infinite alternate;
+}
+
+.arena-ambient::after {
+  right: -10rem;
+  bottom: -12rem;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.7), transparent 70%);
+  animation: ambient-drift 26s ease-in-out infinite alternate-reverse;
+}
+
+/* ─────────────────────────────────────────────
+   Liquid / Glass panel — primary surface
+   ───────────────────────────────────────────── */
+.liquid-panel {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background:
+    linear-gradient(148deg,
+      rgba(255, 255, 255, 0.11),
+      rgba(255, 255, 255, 0.03) 40%,
+      rgba(255, 255, 255, 0.065)
+    ),
+    rgba(5, 9, 17, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 20px 70px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(28px) saturate(1.4);
+}
+
+/* Inner prism highlight */
+.liquid-panel::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  background:
+    linear-gradient(112deg,
+      rgba(255, 255, 255, 0.20),
+      transparent 22%,
+      transparent 70%,
+      rgba(34, 211, 238, 0.07)
+    );
+  mask-image: linear-gradient(#000 0%, transparent 46%);
+}
+
+/* ─────────────────────────────────────────────
+   Glass chip / status badge
+   ───────────────────────────────────────────── */
+.glass-chip {
+  display: inline-flex;
+  min-height: 2.2rem;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  border-width: 1px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  backdrop-filter: blur(20px) saturate(1.3);
+  transition: border-color 200ms ease, background 200ms ease, box-shadow 200ms ease, color 200ms ease;
+}
+
+/* ─────────────────────────────────────────────
+   Agent card
+   ───────────────────────────────────────────── */
+.ai-agent-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(34, 211, 238, 0.10), transparent 16rem),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.025));
+  padding: 1.25rem;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 68px rgba(0, 0, 0, 0.30);
+  backdrop-filter: blur(24px) saturate(1.3);
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 300ms ease,
+              box-shadow 300ms ease;
+}
+
+/* Top edge prism line */
+.ai-agent-card::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  border-radius: 9999px;
+}
+
+/* HR / speaking state */
+.ai-agent-card.is-speaking {
+  border-color: rgba(103, 232, 249, 0.40);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 28px 80px rgba(0, 0, 0, 0.36),
+    0 0 56px rgba(34, 211, 238, 0.18);
+  transform: translateY(-3px) scale(1.005);
+}
+
+/* Manager / intervening state */
+.ai-agent-card.is-intervening {
+  border-color: rgba(196, 181, 253, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 28px 80px rgba(0, 0, 0, 0.36),
+    0 0 58px rgba(124, 58, 237, 0.22);
+  transform: translateY(-3px) scale(1.005);
+}
+
+/* ─────────────────────────────────────────────
+   AI orb (visualizer wrapper)
+   ───────────────────────────────────────────── */
+.ai-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 36% 22%, rgba(255, 255, 255, 0.32), transparent 20%),
+    radial-gradient(circle at 50% 50%,
+      rgba(34, 211, 238, 0.12),
+      rgba(124, 58, 237, 0.07) 56%,
+      transparent 72%
+    );
+  box-shadow:
+    inset 0 1px 20px rgba(255, 255, 255, 0.07),
+    0 0 44px rgba(34, 211, 238, 0.14);
+}
+
+.ai-orb::before {
+  content: '';
+  position: absolute;
+  inset: 0.25rem;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.ai-orb::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+  border-radius: inherit;
+  border: 1px solid rgba(103, 232, 249, 0.14);
+  box-shadow: 0 0 28px rgba(103, 232, 249, 0.09);
+  pointer-events: none;
+}
+
+.is-speaking .ai-orb::after {
+  animation: speaking-ring 1.8s ease-in-out infinite;
+}
+
+/* ─────────────────────────────────────────────
+   Mood chip
+   ───────────────────────────────────────────── */
+.mood-chip {
+  white-space: nowrap;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.09);
+  padding: 0.3rem 0.6rem;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 240, 0.95); /* ↑ contrast vs 0.86 */
+  backdrop-filter: blur(12px);
+  transition: background 200ms ease, border-color 200ms ease;
+}
+
+/* Semantic mood variants */
+.mood-chip[data-mood="IMPRESSED"]   { border-color: rgba(52,211,153,0.35); color: rgba(167,243,208,0.95); background: rgba(52,211,153,0.12); }
+.mood-chip[data-mood="ENCOURAGING"] { border-color: rgba(52,211,153,0.25); color: rgba(167,243,208,0.95); background: rgba(52,211,153,0.09); }
+.mood-chip[data-mood="SKEPTICAL"]   { border-color: rgba(251,191,36,0.35); color: rgba(254,243,199,0.95); background: rgba(251,191,36,0.10); }
+.mood-chip[data-mood="PRESSURING"]  { border-color: rgba(251,191,36,0.35); color: rgba(254,243,199,0.95); background: rgba(251,191,36,0.10); }
+.mood-chip[data-mood="FRUSTRATED"]  { border-color: rgba(248,113,113,0.35); color: rgba(254,202,202,0.95); background: rgba(248,113,113,0.10); }
+.mood-chip[data-mood="CURIOUS"]     { border-color: rgba(147,197,253,0.35); color: rgba(219,234,254,0.95); background: rgba(147,197,253,0.10); }
+.mood-chip[data-mood="CONFUSED"]    { border-color: rgba(196,181,253,0.35); color: rgba(237,233,254,0.95); background: rgba(196,181,253,0.10); }
+
+/* ─────────────────────────────────────────────
+   Score progress bar – animated reveal
+   ───────────────────────────────────────────── */
+.score-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #22d3ee 0%, #60a5fa 50%, #a78bfa 100%);
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.28);
+  animation: score-reveal 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: left center;
+}
+
+@keyframes score-reveal {
+  from { width: 0 !important; }
+}
+
+/* ─────────────────────────────────────────────
+   Chat input (Debate / Roundtable chatbot)
+   ───────────────────────────────────────────── */
+.chat-input {
+  flex: 1;
+  padding: 0.6rem 1.1rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.065);
+  color: #fff;
+  font-size: 0.875rem;
+  outline: none;
+  backdrop-filter: blur(16px);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.chat-input::placeholder { color: rgba(148, 163, 184, 0.7); }
+.chat-input:focus {
+  border-color: rgba(34, 211, 238, 0.45);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14), inset 0 1px 0 rgba(255,255,255,0.10);
+}
+
+/* ─────────────────────────────────────────────
+   Error / warning banner
+   ───────────────────────────────────────────── */
+.agent-error-banner {
+  position: relative;
+  border-radius: 1rem;
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  background: rgba(239, 68, 68, 0.10);
+  backdrop-filter: blur(16px);
+  padding: 0.75rem 1.1rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: rgba(254, 202, 202, 0.95);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+/* ─────────────────────────────────────────────
+   Mic button host
+   ───────────────────────────────────────────── */
 .conversation-mic-host {
   flex-shrink: 0;
 }
@@ -180,7 +434,7 @@ body {
   border-radius: 9999px;
   padding: 0;
   box-sizing: border-box;
-  overflow: visible; /* Web Audio bar visualizer in bottom band; avoid clipping */
+  overflow: visible;
 }
 @media (min-width: 640px) {
   .conversation-mic-host > button {
@@ -192,3 +446,55 @@ body {
     max-height: 3.5rem;
   }
 }
+
+/* ─────────────────────────────────────────────
+   Entry animations
+   ───────────────────────────────────────────── */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+
+.animate-fade-up    { animation: fade-up 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-fade-up-d1 { animation-delay:  60ms; }
+.animate-fade-up-d2 { animation-delay: 120ms; }
+.animate-fade-up-d3 { animation-delay: 180ms; }
+
+@keyframes ambient-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(5rem, -3rem, 0) scale(1.1); }
+}
+
+@keyframes speaking-ring {
+  0%, 100% { opacity: 0.55; transform: scale(1);    }
+  50%       { opacity: 1;    transform: scale(1.07); }
+}
+
+@keyframes scorecard-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1);       }
+}
+
+.animate-scorecard-in {
+  animation: scorecard-in 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ─────────────────────────────────────────────
+   Reduced motion — disable all animations
+   ───────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .arena-ambient::before,
+  .arena-ambient::after,
+  .is-speaking .ai-orb::after,
+  .animate-fade-up,
+  .score-bar-fill,
+  .animate-scorecard-in {
+    animation: none !important;
+  }
+  .ai-agent-card,
+  .glass-chip,
+  .mood-chip {
+    transition: none !important;
+  }
+}
+

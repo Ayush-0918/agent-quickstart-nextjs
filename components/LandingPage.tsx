@@ -18,6 +18,9 @@ import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 const ConversationComponent = dynamic(() => import('./ConversationComponent'), {
   ssr: false,
 });
+const InterviewConversationComponent = dynamic(() => import('./InterviewConversationComponent'), {
+  ssr: false,
+});
 
 // Dynamically import AgoraRTCProvider (browser-only).
 // The AgoraVoiceAI toolkit is initialized inside ConversationComponent after
@@ -65,6 +68,13 @@ export default function LandingPage() {
   }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
+  const [appMode, setAppMode] = useState<'DEBATE' | 'INTERVIEW' | 'ROUNDTABLE'>('DEBATE');
+  const [topic, setTopic] = useState<string>('Should AI replace software engineers?');
+  const [difficulty, setDifficulty] = useState<string>('Medium');
+  const [hrPersonality, setHrPersonality] = useState<string>('Professional');
+  const [managerPersonality, setManagerPersonality] = useState<string>('Strict');
+  
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
@@ -87,49 +97,134 @@ export default function LandingPage() {
         );
       }
 
-      // 2. Run agent invite and RTM setup in parallel — both only need the token response.
-      //    RTM must be ready before ConversationComponent mounts so AgoraVoiceAI
-      //    can subscribe immediately. Agent invite is non-fatal.
-      const [agentData, rtm] = await Promise.all([
-        // 2a. Start the AI agent
-        fetch('/api/invite-agent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requester_id: responseData.uid,
-            channel_name: responseData.channel,
-          } as ClientStartRequest),
-        })
-          .then(async (res) => {
-            if (!res.ok) {
-              setAgentJoinError(true);
-              return null;
-            }
-            return res.json() as Promise<AgentResponse>;
-          })
-          .catch((err) => {
-            console.error('Failed to start conversation with agent:', err);
-            setAgentJoinError(true);
-            return null;
-          }),
+      // 2. Run agent invites and RTM setup in parallel
+      const rtmPromise = (async () => {
+        const { default: AgoraRTM } = await import('agora-rtm');
+        const rtm: RTMClient = new AgoraRTM.RTM(
+          process.env.NEXT_PUBLIC_AGORA_APP_ID!,
+          responseData.uid,
+        );
+        await rtm.login({ token: responseData.token });
+        await rtm.subscribe(responseData.channel);
+        // console.log('RTM ready, channel:', responseData.channel);
+        return rtm;
+      })();
 
-        // 2b. Set up RTM (dynamically imported to keep it client-only)
-        (async () => {
-          const { default: AgoraRTM } = await import('agora-rtm');
-          const rtm: RTMClient = new AgoraRTM.RTM(
-            process.env.NEXT_PUBLIC_AGORA_APP_ID!,
-            responseData.uid,
-          );
-          await rtm.login({ token: responseData.token });
-          await rtm.subscribe(responseData.channel);
-          // console.log('RTM ready, channel:', responseData.channel);
-          return rtm;
-        })(),
-      ]);
+      let agentAData, agentBData;
+
+      if (appMode === 'DEBATE') {
+        [agentAData, agentBData] = await Promise.all([
+          // 2a. Start PRO Agent (Agent A)
+          fetch('/api/invite-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requester_id: responseData.uid,
+              channel_name: responseData.channel,
+              agent_uid: '1001',
+              agent_type: 'PRO',
+              topic: topic,
+              remote_uids: ['1002', responseData.uid], // Listens to Agent B and User
+            } as ClientStartRequest),
+          }).then(res => res.ok ? res.json() as Promise<AgentResponse> : null),
+  
+          // 2b. Start CONTRA Agent (Agent B)
+          fetch('/api/invite-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requester_id: responseData.uid,
+              channel_name: responseData.channel,
+              agent_uid: '1002',
+              agent_type: 'CONTRA',
+              topic: topic,
+              remote_uids: ['1001', responseData.uid], // Listens to Agent A and User
+            } as ClientStartRequest),
+          }).then(res => res.ok ? res.json() as Promise<AgentResponse> : null),
+        ]);
+      } else if (appMode === 'ROUNDTABLE') {
+        [agentAData, agentBData] = await Promise.all([
+          // 2a. Start CHALLENGER Agent (Agent A)
+          fetch('/api/invite-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requester_id: responseData.uid,
+              channel_name: responseData.channel,
+              agent_uid: '1001',
+              agent_type: 'CHALLENGER',
+              topic: topic,
+              remote_uids: ['1002', responseData.uid], // Listens to Agent B and User
+            } as ClientStartRequest),
+          }).then(res => res.ok ? res.json() as Promise<AgentResponse> : null),
+  
+          // 2b. Start ANALYST Agent (Agent B)
+          fetch('/api/invite-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requester_id: responseData.uid,
+              channel_name: responseData.channel,
+              agent_uid: '1002',
+              agent_type: 'ANALYST',
+              topic: topic,
+              remote_uids: ['1001', responseData.uid], // Listens to Agent A and User
+            } as ClientStartRequest),
+          }).then(res => res.ok ? res.json() as Promise<AgentResponse> : null),
+        ]);
+      } else {
+        // INTERVIEW MODE
+        [agentAData, agentBData] = await Promise.all([
+          // 2a. Start INTERVIEWER
+          fetch('/api/invite-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requester_id: responseData.uid,
+              channel_name: responseData.channel,
+              agent_uid: '2001',
+              agent_type: 'INTERVIEWER',
+              topic: topic,
+              difficulty: difficulty,
+              hrPersonality: hrPersonality,
+              remote_uids: [responseData.uid], // Candidate audio only; Manager messages arrive through the text bridge
+            } as ClientStartRequest),
+          }).then(res => res.ok ? res.json() as Promise<AgentResponse> : null),
+  
+          // 2b. Start COACH (Hiring Manager)
+          fetch('/api/invite-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              requester_id: responseData.uid,
+              channel_name: responseData.channel,
+              agent_uid: '2002',
+              agent_type: 'COACH',
+              topic: topic,
+              difficulty: difficulty,
+              managerPersonality: managerPersonality,
+              remote_uids: ['999999'], // Manager is completely silent and ignores VAD. We trigger them explicitly using this dummy uid.
+            } as ClientStartRequest),
+          }).then(res => res.ok ? res.json() as Promise<AgentResponse> : null),
+        ]);
+      }
+
+      if (!agentAData || !agentBData) {
+        setAgentJoinError(true);
+      }
+
+      const rtm = await rtmPromise;
 
       // 3. All dependencies ready — store state and show conversation
       setRtmClient(rtm);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id });
+      setAgoraData({ 
+        ...responseData, 
+        agentIds: [agentAData?.agent_id, agentBData?.agent_id].filter(Boolean) as string[],
+        topic,
+        difficulty,
+        hrPersonality,
+        managerPersonality
+      });
       setShowConversation(true);
     } catch (err) {
       setError('Failed to start conversation. Please try again.');
@@ -177,21 +272,22 @@ export default function LandingPage() {
   );
 
   const handleEndConversation = async () => {
-    // Stop the AI agent
-    if (agoraData?.agentId) {
+    // Stop the AI agents
+    if (agoraData?.agentIds && agoraData.agentIds.length > 0) {
       try {
-        // console.log('Stopping agent:', agoraData.agentId);
-        const response = await fetch('/api/stop-conversation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ agent_id: agoraData.agentId }),
-        });
-        if (!response.ok) {
-          console.error('Failed to stop agent:', await response.text());
-        }
-        // else console.log('Agent stopped successfully');
+        await Promise.all(agoraData.agentIds.map(agentId => 
+          fetch('/api/stop-conversation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent_id: agentId }),
+          }).then(async res => {
+            if (!res.ok) {
+              console.error(`Failed to stop agent ${agentId}:`, await res.text());
+            }
+          })
+        ));
       } catch (error) {
-        console.error('Error stopping agent:', error);
+        console.error('Error stopping agents:', error);
       }
     }
 
@@ -202,7 +298,8 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="relative flex h-dvh min-h-screen flex-col overflow-hidden bg-background text-foreground">
+    <div className="interview-shell relative flex min-h-screen flex-col overflow-y-auto bg-background text-foreground">
+      <div className="arena-ambient" aria-hidden="true" />
       {/* Hero shell: either shows the pre-call CTA or swaps in the live conversation experience. */}
       <div
         className={`flex min-h-0 flex-1 flex-col ${
@@ -219,30 +316,138 @@ export default function LandingPage() {
           }`}
         >
           {!showConversation ? (
-            <QuickstartPreCallCard
-              isLoading={isLoading}
-              error={error}
-              onStartConversation={handleStartConversation}
-            />
+            <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center gap-5 px-4 py-8 md:gap-6">
+              {/* App Mode Switcher */}
+              <div className="liquid-panel flex w-full max-w-2xl items-center gap-1 rounded-2xl p-1.5">
+                <button 
+                  onClick={() => setAppMode('DEBATE')}
+                  className={`min-h-11 flex-1 rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-all sm:text-sm ${appMode === 'DEBATE' ? 'bg-white/12 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_12px_30px_rgba(0,0,0,0.22)]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`}
+                >
+                  DEBATE
+                </button>
+                <button 
+                  onClick={() => setAppMode('ROUNDTABLE')}
+                  className={`min-h-11 flex-1 rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-all sm:text-sm ${appMode === 'ROUNDTABLE' ? 'bg-white/12 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_12px_30px_rgba(0,0,0,0.22)]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`}
+                >
+                  AI ROUNDTABLE
+                </button>
+                <button 
+                  onClick={() => setAppMode('INTERVIEW')}
+                  className={`min-h-11 flex-1 rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition-all sm:text-sm ${appMode === 'INTERVIEW' ? 'bg-white/12 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_12px_30px_rgba(0,0,0,0.22)]' : 'text-slate-400 hover:bg-white/[0.055] hover:text-slate-100'}`}
+                >
+                  AI INTERVIEW ARENA
+                </button>
+              </div>
+
+              <div className="max-w-3xl text-center">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.28em] text-cyan-100/65">
+                  Live multi-agent voice lab
+                </p>
+                <h1 className="text-4xl font-semibold leading-[1.02] text-white md:text-6xl">
+                  {appMode === 'DEBATE' && 'AI Debate Arena'}
+                  {appMode === 'ROUNDTABLE' && 'AI Roundtable'}
+                  {appMode === 'INTERVIEW' && 'AI Interview Arena'}
+                </h1>
+                <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-300 md:text-lg">
+                  {appMode === 'DEBATE' && 'Watch two AI agents pressure-test any topic in a polished voice arena.'}
+                  {appMode === 'ROUNDTABLE' && 'Host a focused AI roundtable with a challenger and an analyst.'}
+                  {appMode === 'INTERVIEW' && 'Practice technical interviews inside a premium AI room with HR, manager, mood, notes, scoring, and Time Loop.'}
+                </p>
+              </div>
+              
+              <div className="grid w-full max-w-4xl gap-4 text-left md:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="topic" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-300">Topic</label>
+                  <input 
+                    id="topic"
+                    type="text" 
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    className="h-12 w-full rounded-2xl border border-white/10 bg-white/[0.065] px-4 text-sm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/45"
+                    placeholder="Enter a topic..."
+                  />
+                </div>
+                
+                {appMode === 'INTERVIEW' && (
+                  <>
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="difficulty" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-300">Difficulty</label>
+                      <select 
+                        id="difficulty"
+                        value={difficulty}
+                        onChange={(e) => setDifficulty(e.target.value)}
+                        className="h-12 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-4 text-sm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/45"
+                      >
+                        <option value="Easy">Easy</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Hard">Hard</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="hrPersonality" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-300">HR Personality</label>
+                      <select 
+                        id="hrPersonality"
+                        value={hrPersonality}
+                        onChange={(e) => setHrPersonality(e.target.value)}
+                        className="h-12 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-4 text-sm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/45"
+                      >
+                        <option value="Professional">Professional & Polite</option>
+                        <option value="Friendly">Friendly & Encouraging</option>
+                        <option value="Observational">Observational & Quiet</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="managerPersonality" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-300">Manager Personality</label>
+                      <select 
+                        id="managerPersonality"
+                        value={managerPersonality}
+                        onChange={(e) => setManagerPersonality(e.target.value)}
+                        className="h-12 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-4 text-sm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/45"
+                      >
+                        <option value="Strict">Strict & Demanding</option>
+                        <option value="Skeptical">Skeptical & Probing</option>
+                        <option value="Supportive">Supportive & Technical</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <QuickstartPreCallCard
+                isLoading={isLoading}
+                error={error}
+                onStartConversation={handleStartConversation}
+              />
+            </div>
           ) : agoraData && rtmClient ? (
             <>
               {/* Non-fatal invite warning: the browser session can still render even if agent start failed. */}
               {agentJoinError && (
-                <div className="p-3 bg-destructive/10 rounded-md text-destructive text-sm max-w-sm">
-                  Failed to connect with AI agent. The conversation may not work
-                  as expected.
+                <div className="agent-error-banner animate-fade-up max-w-sm">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  Failed to connect with AI agent — the session may be limited. Reload to retry.
                 </div>
               )}
               {/* Browser-only conversation mount: RTC provider, error boundary, and lazy-loaded call UI. */}
               <Suspense fallback={<LoadingSkeleton />}>
                 <ErrorBoundary>
                   <AgoraProvider>
-                    <ConversationComponent
-                      agoraData={agoraData}
-                      rtmClient={rtmClient}
-                      onTokenWillExpire={handleTokenWillExpire}
-                      onEndConversation={handleEndConversation}
-                    />
+                    {appMode === 'DEBATE' || appMode === 'ROUNDTABLE' ? (
+                      <ConversationComponent
+                        agoraData={agoraData}
+                        rtmClient={rtmClient}
+                        onTokenWillExpire={handleTokenWillExpire}
+                        onEndConversation={handleEndConversation}
+                        appMode={appMode}
+                      />
+                    ) : (
+                      <InterviewConversationComponent
+                        agoraData={agoraData}
+                        rtmClient={rtmClient}
+                        onTokenWillExpire={handleTokenWillExpire}
+                        onEndConversation={handleEndConversation}
+                      />
+                    )}
                   </AgoraProvider>
                 </ErrorBoundary>
               </Suspense>

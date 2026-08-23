@@ -3,22 +3,21 @@ import { AgoraClient, Area } from 'agora-agents';
 import { StopConversationRequest } from '@/types/conversation';
 
 function isAgentAlreadyStoppingOrStopped(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
+  if (!error) return false;
 
-  const maybeErr = error as {
-    statusCode?: number;
-    body?: { detail?: string; reason?: string };
-    message?: string;
-  };
+  const errString = typeof error === 'object' ? JSON.stringify(error) : String(error);
+  const lowerErr = errString.toLowerCase();
 
-  const statusCode = maybeErr.statusCode;
-  const reason = maybeErr.body?.reason?.toLowerCase();
-  const detail = maybeErr.body?.detail?.toLowerCase() ?? maybeErr.message?.toLowerCase() ?? '';
-
-  if (statusCode === 404) return true;
-  if (reason === 'invalidrequest' && detail.includes('already in the process of shutting down')) {
+  if (
+    lowerErr.includes('404') ||
+    lowerErr.includes('errconflict') ||
+    lowerErr.includes('already in the process of shutting down') ||
+    lowerErr.includes('not found') ||
+    lowerErr.includes('invalidrequest')
+  ) {
     return true;
   }
+
   return false;
 }
 

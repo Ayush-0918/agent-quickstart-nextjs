@@ -124,14 +124,18 @@ Run `pnpm run verify` before shipping changes — it covers local prerequisites,
 
 The browser fetches a combined RTC + RTM token (`buildTokenWithRtm`) from this app, joins the channel using a single RTC client, and uses RTM as the data channel for transcript, agent state, metrics, and error events. The Conversational AI Engine joins the same channel as the shared agent UID in [`lib/agora.ts`](lib/agora.ts) and runs the STT → LLM → TTS pipeline in Agora Cloud.
 
-## What You Get
+## What You Get & Key Features
 
-- browser voice client built with Next.js App Router
-- RTC audio plus RTM transcript and state events
-- server routes for token generation, invite, and stop
-- [`AgentVisualizer`](https://agoraio-conversational-ai.github.io/agent-uikit/) for agent state and a built-in transcript panel for live turns
-- per-stage latency header driven by `AGENT_METRICS`
-- Agora-managed default STT, LLM, and TTS configuration
+- **Multi-Mode Voice Arena**:
+  - **AI Interview Arena**: 1-on-1 HR Interview (UID 2001) that dynamically escalates to a Hiring Manager (UID 2002) in Phase 7 if the candidate provides poor technical answers (evaluated via `/api/evaluate-interview`).
+  - **Debate Mode**: Two AI agents (Agent A Challenger, Agent B Analyst) debating a chosen topic.
+  - **AI Roundtable Mode**: Dynamic multi-agent discussion panel with a conversation director managing turns.
+- **Chatbot Interruption & Silence Resume**: Intervene during AI debates/roundtables by typing text questions. The active speaking agent is immediately stopped, the other agent replies directly to your text, and after 5 seconds of silence, the debate automatically resumes.
+- **Live Transcript & Spatial Speaker Representation**: Visual indicators for speaking states, customizable speaker names, and distinct color-coded transcript bubbles.
+- **Dynamic Personalities & Mood Engine**: Set custom personality templates (e.g., Strict, Encouraging, Professional) and track real-time agent mood shifts (Impressed, Skeptical, Pressuring, Frustrated, Curious).
+- **Time Loop Rewind**: Automatically restart the last question (up to 3 loops) if the candidate struggles, complete with contextual memory.
+- **Private Interviewer Notes & Final Scorecard**: Dynamic score progression bar animations and a comprehensive evaluation breakdown at the end of the conversation.
+
 
 ## How It Works
 
