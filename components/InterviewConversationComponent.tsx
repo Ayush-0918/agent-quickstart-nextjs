@@ -436,6 +436,16 @@ export default function InterviewConversationComponent({
     setIsAgentConnected(isAgentInRemoteUsers);
   }, [remoteUsers, interviewerUID, coachUID]);
 
+  // Fallback: Ensure remote audio tracks are played when they are subscribed
+  useEffect(() => {
+    remoteUsers.forEach((user) => {
+      if (user.audioTrack) {
+        user.audioTrack.play();
+        console.log(`Fallback playback triggered for user: ${user.uid}`);
+      }
+    });
+  }, [remoteUsers]);
+
 
 
   const connectionSeverity = useMemo<'normal' | 'warning' | 'error'>(() => {

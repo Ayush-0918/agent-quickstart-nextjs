@@ -120,6 +120,8 @@ export function useAgoraConversation({ agoraData, rtmClient }: { agoraData: any,
     if (mediaType === 'audio') {
       try {
         await client.subscribe(user, mediaType);
+        user.audioTrack?.play();
+        console.log(`Subscribed and playing remote audio track for user: ${user.uid}`);
       } catch (err) {
         console.error('Failed to subscribe remote audio track:', err);
       }
