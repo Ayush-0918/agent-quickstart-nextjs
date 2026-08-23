@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { usePublish, useClientEvent, RemoteUser } from 'agora-rtc-react';
-import { AgentState, AgoraVoiceAI, ChatMessageType, ChatMessagePriority } from 'agora-agent-client-toolkit';
+import { AgentState } from 'agora-agent-client-toolkit';
 import { AgentVisualizer } from 'agora-agent-uikit';
 import { MicButtonWithVisualizer } from 'agora-agent-uikit/rtc';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
@@ -536,22 +536,24 @@ export default function ConversationComponent({
       console.error('Failed to interrupt speaking agent', err);
     }
 
-    // Step 2: Force the OTHER agent to reply to the user's question via client-side RTM api
+    // Step 2: Force the OTHER agent to reply to the user's question (all action states set to interrupt/inject)
     try {
-      const api = AgoraVoiceAI.getInstance();
-      if (!api) {
-        throw new Error('AgoraVoiceAI instance is not initialized');
-      }
-      await api.chat(listeningAgentUID, {
-        messageType: ChatMessageType.TEXT,
-        priority: ChatMessagePriority.INTERRUPTED,
-        responseInterruptable: true,
-        text: message,
+      const res = await fetch('/api/agent-command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'CHAT_AND_REPLY',
+          activeAgentId: listeningAgentId,
+          text: message,
+        } as AgentCommandRequest),
       });
-      console.log(`Successfully sent chat message to agent ${listeningAgentUID} via RTM`);
+      if (!res.ok) {
+        const err = await res.json();
+        setChatError(`Reply failed: ${err.error || 'Unknown error'}`);
+      }
     } catch (err) {
-      console.error('Failed to send chat message via RTM', err);
-      setChatError(`Reply failed: ${err instanceof Error ? err.message : String(err)}`);
+      console.error('Failed to inject host question', err);
+      setChatError('Failed to reach agent. Check console.');
     }
 
     // Clear any existing silence timer
