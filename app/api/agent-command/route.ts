@@ -38,16 +38,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Missing parameters for INTERRUPT_AND_SPEAK' }, { status: 400 });
       }
 
-      // 1. Interrupt the currently speaking agent (ignore error if idle)
-      try {
-        console.log(`Interrupting active agent: ${activeAgentId}`);
-        await client.agents.interrupt({
-          appid: appId,
-          agentId: activeAgentId,
-        }, requestOptions);
-      } catch (err) {
-        console.log(`Agent ${activeAgentId} interrupt skipped (idle):`, err);
-      }
+      // 1. Interrupt the currently speaking agent
+      console.log(`Interrupting active agent: ${activeAgentId}`);
+      await client.agents.interrupt({
+        appid: appId,
+        agentId: activeAgentId,
+      }, requestOptions);
 
       // 2. Force the listening agent to speak the injected text
       console.log(`Injecting thought to listening agent: ${listeningAgentId}`);
@@ -82,7 +78,7 @@ export async function POST(request: NextRequest) {
       await client.agentManagement.agentThink({
         appid: appId,
         agentId: activeAgentId,
-        text: text.startsWith('[SYSTEM') ? text : `Moderator says: ${text}`,
+        text: `Moderator says: ${text}`,
         on_listening_action: 'inject',
         on_thinking_action: 'interrupt',
         on_speaking_action: 'ignore',

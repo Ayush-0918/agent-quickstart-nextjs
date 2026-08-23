@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { usePublish, useClientEvent, RemoteAudioTrack } from 'agora-rtc-react';
+import { usePublish, useClientEvent, RemoteUser } from 'agora-rtc-react';
 import {
   BrainCircuit,
   BriefcaseBusiness,
@@ -766,11 +766,10 @@ export default function InterviewConversationComponent({
               </div>
             </div>
             
-            {/* Audio playback — using RemoteAudioTrack directly for bulletproof autoplay */}
             {remoteUsers.map((user) => (
-              user.audioTrack ? (
-                <RemoteAudioTrack key={user.uid} play={true} track={user.audioTrack} />
-              ) : null
+              <div key={user.uid} className="hidden">
+                <RemoteUser user={user} playAudio={true} playVideo={false} />
+              </div>
             ))}
           </div>
         </div>

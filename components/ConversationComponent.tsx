@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { usePublish, useClientEvent, RemoteAudioTrack } from 'agora-rtc-react';
-import { AgentState } from 'agora-agent-client-toolkit';
+import { usePublish, useClientEvent, RemoteUser } from 'agora-rtc-react';
+import { AgentState, AgoraVoiceAI, ChatMessageType, ChatMessagePriority } from 'agora-agent-client-toolkit';
 import { AgentVisualizer } from 'agora-agent-uikit';
 import { MicButtonWithVisualizer } from 'agora-agent-uikit/rtc';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
@@ -521,25 +521,37 @@ export default function ConversationComponent({
 
     chatInterruptAgentRef.current = speakingAgentUID;
 
-    // Unified Action: Interrupt the speaking agent and inject text to the listening agent
+    // Step 1: Interrupt the speaking agent
     try {
-      const res = await fetch('/api/agent-command', {
+      await fetch('/api/agent-command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'INTERRUPT_AND_SPEAK',
+          action: 'MODERATOR_COMMAND',
           activeAgentId: speakingAgentId,
-          listeningAgentId: listeningAgentId,
-          text: `The host sent you a direct message: "${message}". Respond naturally and directly to their question or comment. Keep it conversational.`,
+          text: '[SYSTEM: Stop speaking immediately. The host has a question.]',
         } as AgentCommandRequest),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        setChatError(`Reply failed: ${err.error || 'Unknown error'}`);
-      }
     } catch (err) {
-      console.error('Failed to execute interrupt and speak', err);
-      setChatError('Failed to reach agent. Check console.');
+      console.error('Failed to interrupt speaking agent', err);
+    }
+
+    // Step 2: Force the OTHER agent to reply to the user's question via client-side RTM api
+    try {
+      const api = AgoraVoiceAI.getInstance();
+      if (!api) {
+        throw new Error('AgoraVoiceAI instance is not initialized');
+      }
+      await api.chat(listeningAgentUID, {
+        messageType: ChatMessageType.TEXT,
+        priority: ChatMessagePriority.INTERRUPTED,
+        responseInterruptable: true,
+        text: message,
+      });
+      console.log(`Successfully sent chat message to agent ${listeningAgentUID} via RTM`);
+    } catch (err) {
+      console.error('Failed to send chat message via RTM', err);
+      setChatError(`Reply failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 
     // Clear any existing silence timer
@@ -1011,11 +1023,11 @@ export default function ConversationComponent({
                 </div>
               )}
               
-              {/* Audio playback — using RemoteAudioTrack directly for bulletproof autoplay */}
+              {/* Audio sinks — visually hidden but NOT display:none so browser autoplay works */}
               {remoteUsers.map((user) => (
-                user.audioTrack ? (
-                  <RemoteAudioTrack key={user.uid} play={true} track={user.audioTrack} />
-                ) : null
+                <div key={user.uid} className="absolute opacity-0 pointer-events-none" aria-hidden="true">
+                  <RemoteUser user={user} playAudio={true} playVideo={false} />
+                </div>
               ))}
             </div>
           </div>
