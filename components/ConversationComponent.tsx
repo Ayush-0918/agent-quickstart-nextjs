@@ -521,30 +521,16 @@ export default function ConversationComponent({
 
     chatInterruptAgentRef.current = speakingAgentUID;
 
-    // Step 1: Interrupt the speaking agent
-    try {
-      await fetch('/api/agent-command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'MODERATOR_COMMAND',
-          activeAgentId: speakingAgentId,
-          text: '[SYSTEM: Stop speaking immediately. The host has a question.]',
-        } as AgentCommandRequest),
-      });
-    } catch (err) {
-      console.error('Failed to interrupt speaking agent', err);
-    }
-
-    // Step 2: Force the OTHER agent to reply to the user's question (all action states set to interrupt/inject)
+    // Unified Action: Interrupt the speaking agent and inject text to the listening agent
     try {
       const res = await fetch('/api/agent-command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'CHAT_AND_REPLY',
-          activeAgentId: listeningAgentId,
-          text: message,
+          action: 'INTERRUPT_AND_SPEAK',
+          activeAgentId: speakingAgentId,
+          listeningAgentId: listeningAgentId,
+          text: `The host sent you a direct message: "${message}". Respond naturally and directly to their question or comment. Keep it conversational.`,
         } as AgentCommandRequest),
       });
       if (!res.ok) {
@@ -552,7 +538,7 @@ export default function ConversationComponent({
         setChatError(`Reply failed: ${err.error || 'Unknown error'}`);
       }
     } catch (err) {
-      console.error('Failed to inject host question', err);
+      console.error('Failed to execute interrupt and speak', err);
       setChatError('Failed to reach agent. Check console.');
     }
 

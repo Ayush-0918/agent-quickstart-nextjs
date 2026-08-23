@@ -38,12 +38,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Missing parameters for INTERRUPT_AND_SPEAK' }, { status: 400 });
       }
 
-      // 1. Interrupt the currently speaking agent
-      console.log(`Interrupting active agent: ${activeAgentId}`);
-      await client.agents.interrupt({
-        appid: appId,
-        agentId: activeAgentId,
-      }, requestOptions);
+      // 1. Interrupt the currently speaking agent (ignore error if idle)
+      try {
+        console.log(`Interrupting active agent: ${activeAgentId}`);
+        await client.agents.interrupt({
+          appid: appId,
+          agentId: activeAgentId,
+        }, requestOptions);
+      } catch (err) {
+        console.log(`Agent ${activeAgentId} interrupt skipped (idle):`, err);
+      }
 
       // 2. Force the listening agent to speak the injected text
       console.log(`Injecting thought to listening agent: ${listeningAgentId}`);
