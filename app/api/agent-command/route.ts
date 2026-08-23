@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
       await client.agentManagement.agentThink({
         appid: appId,
         agentId: activeAgentId,
-        text: `Moderator says: ${text}`,
+        text: text.startsWith('[SYSTEM') ? text : `Moderator says: ${text}`,
         on_listening_action: 'inject',
         on_thinking_action: 'interrupt',
         on_speaking_action: 'ignore',
