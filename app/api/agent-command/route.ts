@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AgoraClient, Area } from 'agora-agents';
+import { AgoraClient, Area, generateConvoAIToken } from 'agora-agents';
 import { AgentCommandRequest } from '@/types/conversation';
 
 function requireEnv(name: string): string {
@@ -22,6 +22,17 @@ export async function POST(request: NextRequest) {
       appCertificate,
     });
 
+    const token = generateConvoAIToken({
+      appId,
+      appCertificate,
+      channelName: 'command',
+      uid: 0,
+    });
+
+    const requestOptions = {
+      headers: { Authorization: `agora token=${token}` },
+    };
+
     if (action === 'INTERRUPT_AND_SPEAK') {
       if (!activeAgentId || !listeningAgentId || !text) {
         return NextResponse.json({ error: 'Missing parameters for INTERRUPT_AND_SPEAK' }, { status: 400 });
@@ -32,7 +43,7 @@ export async function POST(request: NextRequest) {
       await client.agents.interrupt({
         appid: appId,
         agentId: activeAgentId,
-      });
+      }, requestOptions);
 
       // 2. Force the listening agent to speak the injected text
       console.log(`Injecting thought to listening agent: ${listeningAgentId}`);
@@ -44,7 +55,7 @@ export async function POST(request: NextRequest) {
         on_thinking_action: 'interrupt',
         on_speaking_action: 'ignore',
         interruptable: true,
-      });
+      }, requestOptions);
 
       return NextResponse.json({ success: true, message: 'Interruption executed' });
     }
@@ -59,7 +70,7 @@ export async function POST(request: NextRequest) {
         await client.agents.interrupt({
           appid: appId,
           agentId: activeAgentId,
-        });
+        }, requestOptions);
       } catch (err) {
         console.log(`Agent ${activeAgentId} interrupt skipped (idle):`, err);
       }
@@ -72,7 +83,7 @@ export async function POST(request: NextRequest) {
         on_thinking_action: 'interrupt',
         on_speaking_action: 'ignore',
         interruptable: true,
-      });
+      }, requestOptions);
 
       return NextResponse.json({ success: true, message: 'Moderator command executed' });
     }
@@ -89,7 +100,7 @@ export async function POST(request: NextRequest) {
         await client.agents.interrupt({
           appid: appId,
           agentId: activeAgentId,
-        });
+        }, requestOptions);
       } catch (err) {
         console.log(`Agent ${activeAgentId} interrupt skipped (idle):`, err);
       }
@@ -102,7 +113,7 @@ export async function POST(request: NextRequest) {
         on_thinking_action: 'interrupt',
         on_speaking_action: 'ignore',
         interruptable: true,
-      });
+      }, requestOptions);
 
       return NextResponse.json({ success: true, message: 'Time loop retry command executed' });
     }
@@ -114,7 +125,7 @@ export async function POST(request: NextRequest) {
 
       // First, interrupt whatever the agent is currently doing
       try {
-        await client.agents.interrupt({ appid: appId, agentId: activeAgentId });
+        await client.agents.interrupt({ appid: appId, agentId: activeAgentId }, requestOptions);
       } catch (err) {
         console.log(`Agent ${activeAgentId} interrupt skipped (idle):`, err);
       }
@@ -126,16 +137,16 @@ export async function POST(request: NextRequest) {
         agentId: activeAgentId,
         text: `The host sent you a direct message: "${text}". Respond naturally and directly to their question or comment. Keep it conversational.`,
         on_listening_action: 'inject',
-        on_thinking_action: 'inject',
+        on_thinking_action: 'interrupt',
         on_speaking_action: 'ignore',
         interruptable: true,
-      });
+      }, requestOptions);
 
       return NextResponse.json({ success: true, message: 'Chat reply injected' });
     }
 
-
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+
 
   } catch (error) {
     console.error('Error executing agent command:', error);
