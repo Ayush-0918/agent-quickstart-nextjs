@@ -613,6 +613,14 @@ export default function ConversationComponent({
     });
   }, [remoteUsers]);
 
+  // Clean up timeouts on unmount to prevent memory leaks and dangling fetch calls
+  useEffect(() => {
+    return () => {
+      if (userSilenceTimerRef.current) clearTimeout(userSilenceTimerRef.current);
+      if (evaluationDebounceRef.current) clearTimeout(evaluationDebounceRef.current);
+    };
+  }, []);
+
 
 
   const connectionSeverity = useMemo<'normal' | 'warning' | 'error'>(() => {

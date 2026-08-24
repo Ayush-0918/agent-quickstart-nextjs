@@ -1,11 +1,14 @@
 import { AgoraClient, Area, generateConvoAIToken } from 'agora-agents';
-import { loadEnvConfig } from '@next/env';
+
+// Use dynamic require for @next/env to bypass typescript module resolution check
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { loadEnvConfig } = require('@next/env');
 
 // Load local environment variables
 loadEnvConfig(process.cwd());
 
-const appId = process.env.NEXT_PUBLIC_AGORA_APP_ID;
-const appCertificate = process.env.NEXT_AGORA_APP_CERTIFICATE;
+const appId = process.env.NEXT_PUBLIC_AGORA_APP_ID as string;
+const appCertificate = process.env.NEXT_AGORA_APP_CERTIFICATE as string;
 
 if (!appId || !appCertificate) {
   console.error('Error: NEXT_PUBLIC_AGORA_APP_ID or NEXT_AGORA_APP_CERTIFICATE is not defined in .env.local');
@@ -34,7 +37,7 @@ async function stopAllAgents() {
 
   try {
     const page = await client.agents.list({ appid: appId }, requestOptions);
-    const activeAgents = [];
+    const activeAgents: any[] = [];
     
     // Iterate over the pageable response
     for await (const item of page) {
@@ -65,3 +68,4 @@ async function stopAllAgents() {
 }
 
 stopAllAgents();
+
