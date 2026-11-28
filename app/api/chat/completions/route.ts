@@ -30,15 +30,16 @@ export function createChatCompletionsHandler({
 }: ChatCompletionsDeps) {
   return async function POST(request: NextRequest) {
     // ── Config ────────────────────────────────────────────────────────────────
-    const apiKey = process.env.NEXT_LLM_API_KEY;
-    const llmUrl = process.env.NEXT_LLM_URL;
+    const groqKey = process.env.GROQ_API_KEY;
+    const apiKey = process.env.NEXT_LLM_API_KEY || groqKey;
+    const llmUrl = process.env.NEXT_LLM_URL || (groqKey ? 'https://api.groq.com/openai/v1/chat/completions' : undefined);
     // Model is pinned here — change this to switch models without other config changes.
     // Never use body.model; that would allow callers to route to arbitrary models.
-    const modelId = 'gpt-4o';
+    const modelId = groqKey ? 'openai/gpt-oss-120b' : 'gpt-4o';
 
     if (!apiKey || !llmUrl) {
       return NextResponse.json(
-        { error: 'NEXT_LLM_API_KEY and NEXT_LLM_URL must be set' },
+        { error: 'NEXT_LLM_API_KEY (or GROQ_API_KEY) and NEXT_LLM_URL must be set' },
         { status: 500 },
       );
     }

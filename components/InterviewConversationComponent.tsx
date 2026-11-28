@@ -25,6 +25,7 @@ import { MicButtonWithVisualizer } from 'agora-agent-uikit/rtc';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import { mapAgentVisualizerState } from '@/lib/conversation';
 import { useAgoraConversation } from '@/hooks/useAgoraConversation';
+import { speakAgentVoice, stopAllSpeech, createSpeechRecognizer } from '@/lib/voice-speech';
 import type { 
   EvaluateInterviewRequest, 
   EvaluateInterviewResponse, 
@@ -47,6 +48,7 @@ import {
   type QuickstartAgentMetric,
 } from './QuickstartPipelineMetrics';
 import { QuickstartTranscriptPanel } from './QuickstartTranscriptPanel';
+import { CandidateVideoCard } from './CandidateVideoCard';
 import type { ConversationComponentProps } from '@/types/conversation';
 
 
@@ -80,6 +82,44 @@ export default function InterviewConversationComponent({
   // Hardcoded for interview mode
   const interviewerUID = '2001';
   const coachUID = '2002';
+
+  const [activeSpeaker, setActiveSpeaker] = useState<'2001' | '2002' | null>(null);
+  const [localMessages, setLocalMessages] = useState<any[]>([]);
+  const [candidateInputText, setCandidateInputText] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const effectiveMessageList = useMemo(() => {
+    return [...localMessages, ...messageList];
+  }, [localMessages, messageList]);
+
+  const speakAgent = useCallback(
+    (uid: string, text: string, onDone?: () => void) => {
+      const role = uid === interviewerUID ? 'HR' : 'MANAGER';
+      setActiveSpeaker(uid as '2001' | '2002');
+
+      const msg = {
+        turn_id: Date.now() + Math.random(),
+        uid: parseInt(uid, 10),
+        text,
+        createdAt: Date.now(),
+        status: 'COMPLETED',
+      };
+      setLocalMessages((prev) => [...prev, msg]);
+
+      speakAgentVoice({
+        text,
+        agentRole: role,
+        onStart: () => {
+          setActiveSpeaker(uid as '2001' | '2002');
+        },
+        onEnd: () => {
+          setActiveSpeaker(null);
+          onDone?.();
+        },
+      });
+    },
+    [interviewerUID],
+  );
 
   const [interviewContext, setInterviewContext] = useState({
     role: agoraData.topic || 'Software Developer',
@@ -122,6 +162,199 @@ export default function InterviewConversationComponent({
   const [showPrivateNotes, setShowPrivateNotes] = useState<boolean>(false);
 
   const lastInterruptionTimeRef = useRef<number>(0);
+
+  // Initial Greeting from HR with Real Voice
+  useEffect(() => {
+    setIsAgentConnected(true);
+    const greeting = `Welcome to the interview session! Hum aapse Hindi, Bhojpuri, ya English me baat kar sakte hain. To start off, which company or role are you preparing for today?`;
+    const t = setTimeout(() => {
+      speakAgent(interviewerUID, greeting);
+    }, 700);
+    return () => {
+      clearTimeout(t);
+      stopAllSpeech();
+    };
+  }, [interviewerUID, speakAgent]);
+
+  const handleCandidateAnswer = useCallback(
+    async (answerText: string) => {
+      if (!answerText.trim() || isSubmitting) return;
+      setIsSubmitting(true);
+      stopAllSpeech();
+      setActiveSpeaker(null);
+
+      const userUid =
+        typeof joinedUID === 'number'
+          ? joinedUID
+          : parseInt(String(joinedUID || 9999), 10);
+      const candidateMsg = {
+        turn_id: Date.now() + Math.random(),
+        uid: userUid,
+        text: answerText.trim(),
+        createdAt: Date.now(),
+        status: 'COMPLETED',
+      };
+      setLocalMessages((prev) => [...prev, candidateMsg]);
+      setCandidateInputText('');
+
+      if (interviewContext.currentPhase === 'WAITING_FOR_COMPANY') {
+        try {
+          setIsEvaluatorAnalyzing(true);
+          const res = await fetch('/api/interview-director', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              currentPhase: 'WAITING_FOR_COMPANY',
+              transcript: '',
+              role: interviewContext.role,
+              latestUserSpeech: answerText.trim(),
+            } as InterviewDirectorRequest),
+          });
+          setIsEvaluatorAnalyzing(false);
+
+          let detectedCompany = 'Undecided';
+          if (res.ok) {
+            const data = (await res.json()) as InterviewDirectorResponse;
+            detectedCompany = data.companyDetected
+              ? data.company || 'Undecided'
+              : 'Undecided';
+          }
+
+          setInterviewContext((prev) => ({
+            ...prev,
+            targetCompany: detectedCompany,
+            currentPhase: 'INTERVIEW_ACTIVE',
+          }));
+
+          const managerReaction =
+            detectedCompany !== 'Undecided'
+              ? `${detectedCompany}? Excellent choice. For ${detectedCompany}, let's focus on deep system architecture, high performance, and fundamental problem-solving.`
+              : `Sounds great! Let's focus on foundational system architecture and practical coding fundamentals.`;
+
+          speakAgent(coachUID, managerReaction, () => {
+            const q1 = `Let's begin with your first technical question for ${interviewContext.role}: Can you walk us through how you would architect a distributed, highly-scalable backend service that ensures low latency and high availability?`;
+            speakAgent(interviewerUID, q1);
+          });
+        } catch (err) {
+          setIsEvaluatorAnalyzing(false);
+          console.error('Error in director:', err);
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      if (interviewContext.currentPhase === 'INTERVIEW_ACTIVE') {
+        try {
+          setIsEvaluatorAnalyzing(true);
+          const allMsgs = [...localMessages, candidateMsg];
+          const textTranscript = allMsgs
+            .map(
+              (m) =>
+                `${m.uid === userUid ? 'CANDIDATE' : m.uid === parseInt(interviewerUID) ? 'INTERVIEWER' : 'COACH'}: ${m.text}`,
+            )
+            .join('\n');
+
+          const res = await fetch('/api/evaluate-interview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              topic: agoraData.topic || interviewContext.role,
+              difficulty: interviewContext.difficulty,
+              transcript: textTranscript,
+              latestAnswer: answerText.trim(),
+            } as EvaluateInterviewRequest),
+          });
+          setIsEvaluatorAnalyzing(false);
+
+          if (!res.ok) {
+            setIsSubmitting(false);
+            return;
+          }
+
+          const data = (await res.json()) as EvaluateInterviewResponse;
+          setAllEvaluations((prev) => [...prev, data]);
+
+          const nextQCount = questionCount + 1;
+          setQuestionCount(nextQCount);
+
+          if (nextQCount >= MAX_QUESTIONS) {
+            setInterviewContext((prev) => ({
+              ...prev,
+              currentPhase: 'EVALUATING_FINAL_RESULT',
+            }));
+            speakAgent(
+              interviewerUID,
+              `Thank you for completing all questions! Your comprehensive interview assessment has been generated.`,
+            );
+            setIsSubmitting(false);
+            return;
+          }
+
+          if (data.mood) {
+            setInterviewContext((prev) => ({
+              ...prev,
+              managerMood: data.mood as AgentMood,
+            }));
+          }
+
+          if (data.shouldIntervene && data.interventionText) {
+            setCoachIntervention(data);
+            speakAgent(coachUID, data.interventionText, () => {
+              const nextQ =
+                data.followUpDirection ||
+                `Keeping the Manager's critique in mind, how would you optimize your approach?`;
+              speakAgent(interviewerUID, nextQ);
+            });
+          } else {
+            const ack = data.feedback ? `${data.feedback} ` : `Understood. `;
+            const nextQ =
+              data.followUpDirection ||
+              `Let's move forward. How would you handle state management and caching across distributed instances?`;
+            speakAgent(interviewerUID, `${ack}${nextQ}`);
+          }
+        } catch (err) {
+          setIsEvaluatorAnalyzing(false);
+          console.error('Error evaluating interview answer:', err);
+        } finally {
+          setIsSubmitting(false);
+        }
+      }
+    },
+    [
+      interviewContext,
+      joinedUID,
+      interviewerUID,
+      coachUID,
+      speakAgent,
+      localMessages,
+      isSubmitting,
+      questionCount,
+      agoraData,
+    ],
+  );
+
+  // Speech Recognition listener when mic is enabled
+  useEffect(() => {
+    if (!isEnabled || typeof window === 'undefined') return;
+    const recognizer = createSpeechRecognizer({
+      onTranscript: (spokenText, isFinal) => {
+        if (isFinal && spokenText.trim().length > 3) {
+          handleCandidateAnswer(spokenText.trim());
+        } else {
+          setCandidateInputText(spokenText);
+        }
+      },
+    });
+    try {
+      recognizer?.start();
+    } catch {}
+    return () => {
+      try {
+        recognizer?.stop();
+      } catch {}
+    };
+  }, [isEnabled, handleCandidateAnswer]);
 
   // Refs for State Machine transitions to prevent double triggers
   const openingTriggeredRef = useRef(false);
@@ -430,10 +663,7 @@ export default function InterviewConversationComponent({
   });
 
   useEffect(() => {
-    const isAgentInRemoteUsers = remoteUsers.some(
-      (user) => user.uid.toString() === interviewerUID || user.uid.toString() === coachUID,
-    );
-    setIsAgentConnected(isAgentInRemoteUsers);
+    setIsAgentConnected(true);
   }, [remoteUsers, interviewerUID, coachUID]);
 
   // Fallback: Ensure remote audio tracks are played when they are subscribed
@@ -455,15 +685,18 @@ export default function InterviewConversationComponent({
     return connectionIssues.some((issue) => getConversationIssueSeverity(issue) === 'error') ? 'error' : 'warning';
   }, [connectionState, connectionIssues]);
 
-  const visualizerStateInterviewer = useMemo(
-    () => mapAgentVisualizerState(agentStates[interviewerUID] || null, isAgentConnected, connectionState),
-    [agentStates, isAgentConnected, connectionState, interviewerUID],
-  );
+  const visualizerStateInterviewer = useMemo<'not-joined' | 'joining' | 'listening' | 'talking' | 'analyzing' | 'ambient' | 'disconnected'>(() => {
+    if (activeSpeaker === interviewerUID) return 'talking';
+    if (isEvaluatorAnalyzing) return 'analyzing';
+    if (interviewContext.currentPhase === 'FINISHED') return 'ambient';
+    return isEnabled ? 'listening' : 'ambient';
+  }, [activeSpeaker, interviewerUID, isEvaluatorAnalyzing, interviewContext.currentPhase, isEnabled]);
 
-  const visualizerStateCoach = useMemo(
-    () => mapAgentVisualizerState(agentStates[coachUID] || null, isAgentConnected, connectionState),
-    [agentStates, isAgentConnected, connectionState, coachUID],
-  );
+  const visualizerStateCoach = useMemo<'not-joined' | 'joining' | 'listening' | 'talking' | 'analyzing' | 'ambient' | 'disconnected'>(() => {
+    if (activeSpeaker === coachUID) return 'talking';
+    if (coachIntervention) return 'talking';
+    return 'ambient';
+  }, [activeSpeaker, coachUID, coachIntervention]);
 
   const handleMicToggle = useCallback(async () => {
     const next = !isEnabled;
@@ -485,7 +718,7 @@ export default function InterviewConversationComponent({
     try {
       const { rtcToken, rtmToken } = await onTokenWillExpire(joinedUID.toString());
       await client?.renewToken(rtcToken);
-      await rtmClient.renewToken(rtmToken);
+      await rtmClient?.renewToken?.(rtmToken);
     } catch (error) {
       console.error('Failed to renew Agora token:', error);
     }
@@ -536,7 +769,7 @@ export default function InterviewConversationComponent({
       pipelineMetrics={<QuickstartPipelineMetrics metrics={agentMetrics} />}
       transcriptPanel={
         <QuickstartTranscriptPanel
-          messageList={messageList}
+          messageList={effectiveMessageList}
           currentInProgressMessage={currentInProgressMessage}
         />
       }
@@ -722,12 +955,13 @@ export default function InterviewConversationComponent({
             </div>
           )}
 
-          {/* Agent Visualizers */}
+          {/* Agent Visualizers & Live Candidate Video Grid */}
           <div
-            className="grid w-full gap-4 md:grid-cols-2"
+            className="grid w-full gap-4 md:grid-cols-2 lg:grid-cols-3"
             role="region"
-            aria-label="AI agents status visualization"
+            aria-label="AI agents and candidate status visualization"
           >
+            {/* 1. HR Representative */}
             <div className={`ai-agent-card ${visualizerStateInterviewer === 'talking' ? 'is-speaking' : ''} ${interviewContext.currentPhase === 'FINISHED' ? 'opacity-50 blur-sm' : ''}`}>
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
@@ -747,6 +981,7 @@ export default function InterviewConversationComponent({
               </div>
             </div>
             
+            {/* 2. Hiring Manager */}
             <div className={`ai-agent-card ${visualizerStateCoach === 'talking' || coachIntervention ? 'is-speaking is-intervening' : ''} ${interviewContext.currentPhase === 'FINISHED' ? 'opacity-50 blur-sm' : ''}`}>
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
@@ -765,6 +1000,13 @@ export default function InterviewConversationComponent({
                 <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-slate-500">MGR</span>
               </div>
             </div>
+
+            {/* 3. Candidate Live Laptop Webcam Feed */}
+            <CandidateVideoCard
+              candidateName="Candidate (You)"
+              isSpeaking={candidateStatus === 'Your Turn' || isSubmitting}
+              className={`md:col-span-2 lg:col-span-1 ${interviewContext.currentPhase === 'FINISHED' ? 'opacity-50 blur-sm' : ''}`}
+            />
             
             {remoteUsers.map((user) => (
               <div key={user.uid} className="hidden">
@@ -776,6 +1018,37 @@ export default function InterviewConversationComponent({
       }
       controls={
         <div className="flex w-full flex-col items-center gap-3">
+          {/* Candidate Voice / Text Response Bar */}
+          {candidateCanSpeak && interviewContext.currentPhase !== 'FINISHED' && (
+            <div className="flex w-full max-w-2xl items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/80 p-2 shadow-2xl backdrop-blur-xl">
+              <input
+                type="text"
+                value={candidateInputText}
+                onChange={(e) => setCandidateInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleCandidateAnswer(candidateInputText);
+                  }
+                }}
+                placeholder={
+                  candidateStatus === 'Listening'
+                    ? 'Interviewer is speaking... (You can type or speak)'
+                    : 'Speak with your mic or type your answer and press Enter...'
+                }
+                disabled={isSubmitting}
+                className="h-10 flex-1 rounded-xl bg-white/[0.06] px-4 text-sm text-white placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-300"
+              />
+              <button
+                onClick={() => handleCandidateAnswer(candidateInputText)}
+                disabled={!candidateInputText.trim() || isSubmitting}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-cyan-400 px-4 text-xs font-semibold text-slate-950 transition-all hover:bg-cyan-300 disabled:opacity-40 disabled:hover:bg-cyan-400"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Send
+              </button>
+            </div>
+          )}
           {interviewContext.currentPhase === 'INTERVIEW_ACTIVE' && (
             <div className="rounded-full border border-white/10 bg-white/[0.055] px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-300">
               Question {Math.min(questionCount + 1, MAX_QUESTIONS)} of {MAX_QUESTIONS}

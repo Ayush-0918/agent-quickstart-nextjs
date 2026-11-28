@@ -17,13 +17,13 @@ const finalEvaluationSchema = z.object({
   strengths: z.array(z.string()),
   weaknesses: z.array(z.string()),
   recommendation: z.string(),
-  compiledPrivateNotes: z.array(z.string()).optional(),
+  compiledPrivateNotes: z.array(z.string()).nullable(),
   timeLoopProgress: z.array(z.object({
     loopNumber: z.number(),
     score: z.number(),
-    feedback: z.string().optional(),
-    mistakeFixed: z.string().optional()
-  })).optional(),
+    feedback: z.string().nullable(),
+    mistakeFixed: z.string().nullable()
+  })).nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -51,7 +51,7 @@ You must provide a final evaluation of the candidate based on the complete trans
 Provide an overall score out of 100, category scores out of 10, a final PASS/FAIL verdict, and a constructive recommendation. Ensure you incorporate insights from the private notes.`;
 
     const { object } = await generateObject({
-      model: customOpenai(groqKey ? 'llama-3.1-8b-instant' : 'gpt-4o-mini'),
+      model: customOpenai(groqKey ? 'openai/gpt-oss-120b' : 'gpt-4o-mini'),
       system: systemPrompt,
       prompt: `Full Transcript History:\n\n${transcript}\n\n---\n\nIndividual Answer Evaluations:\n\n${JSON.stringify(evaluations, null, 2)}\n\n---\n\nTime Loop History (if any):\n\n${JSON.stringify(body.loopHistory || [], null, 2)}`,
       schema: finalEvaluationSchema,

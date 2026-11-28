@@ -123,7 +123,7 @@ export function useAgoraConversation({ agoraData, rtmClient }: { agoraData: any,
         user.audioTrack?.play();
         console.log(`Subscribed and playing remote audio track for user: ${user.uid}`);
       } catch (err) {
-        console.error('Failed to subscribe remote audio track:', err);
+        console.warn('Notice: Failed to subscribe remote audio track:', err);
       }
     }
   });
@@ -220,7 +220,7 @@ export function useAgoraConversation({ agoraData, rtmClient }: { agoraData: any,
         ai.subscribeMessage(agoraData.channel);
       } catch (error) {
         if (!cancelled) {
-          console.error('[AgoraVoiceAI] init failed:', error);
+          console.warn('[AgoraVoiceAI] init notice:', error);
         }
       }
     })();
@@ -285,9 +285,10 @@ export function useAgoraConversation({ agoraData, rtmClient }: { agoraData: any,
       }
     };
 
+    if (!rtmClient?.addEventListener) return;
     rtmClient.addEventListener('message', handleRtmMessage);
     return () => {
-      rtmClient.removeEventListener('message', handleRtmMessage);
+      rtmClient?.removeEventListener?.('message', handleRtmMessage);
     };
   }, [rtmClient, addConnectionIssue]);
 

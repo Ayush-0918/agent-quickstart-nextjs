@@ -25,18 +25,19 @@ export async function POST(request: NextRequest) {
     const body: EvaluateJudgeRequest = await request.json();
     const { topic, transcript } = body;
 
-    const apiKey = process.env.NEXT_LLM_API_KEY || process.env.OPENAI_API_KEY;
+    const groqKey = process.env.GROQ_API_KEY;
+    const apiKey = groqKey || process.env.NEXT_LLM_API_KEY || process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
       return NextResponse.json(
-        { error: 'OpenAI API key is missing' },
+        { error: 'LLM API key is missing' },
         { status: 500 },
       );
     }
 
     const customOpenai = createOpenAI({
       apiKey,
-      baseURL: process.env.NEXT_LLM_URL, // Optional if using a proxy
+      baseURL: groqKey ? 'https://api.groq.com/openai/v1' : process.env.NEXT_LLM_URL,
     });
 
     const systemPrompt = `You are an impartial Judge evaluating a debate/discussion between Agent A (PRO / CHALLENGER) and Agent B (CONTRA / ANALYST) on the topic: "${topic}".
@@ -46,7 +47,7 @@ Based on the scores, determine the overall winner.
 Finally, write a very short, spoken verdict (max 3 sentences) announcing the winner and briefly explaining why they won. Keep it concise, natural, and definitive. Start by announcing the winner immediately.`;
 
     const { object } = await generateObject({
-      model: customOpenai('gpt-4o-mini'),
+      model: customOpenai(groqKey ? 'openai/gpt-oss-120b' : 'gpt-4o-mini'),
       system: systemPrompt,
       prompt: `Here is the transcript:\n\n${transcript}`,
       schema: evaluationSchema,

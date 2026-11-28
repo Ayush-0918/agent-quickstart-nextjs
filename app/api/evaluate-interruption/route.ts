@@ -12,7 +12,8 @@ export async function POST(request: NextRequest) {
     // Use a placeholder key if one is not provided so build doesn't fail, 
     // but in a real scenario we'd want a valid NEXT_LLM_API_KEY. 
     // Agent-quickstart defaults to Agora's built-in models, but for this custom logic we need an OpenAI key.
-    const apiKey = process.env.NEXT_LLM_API_KEY || process.env.OPENAI_API_KEY;
+    const groqKey = process.env.GROQ_API_KEY;
+    const apiKey = groqKey || process.env.NEXT_LLM_API_KEY || process.env.OPENAI_API_KEY;
     if (!apiKey) {
        // If no key is set, we return false to not break the app for users who didn't set it up
        return NextResponse.json({ shouldInterrupt: false } as EvaluateInterruptionResponse);
@@ -40,17 +41,17 @@ export async function POST(request: NextRequest) {
 
     const customOpenai = createOpenAI({
       apiKey,
-      baseURL: process.env.NEXT_LLM_URL, // Optional if they use a proxy
+      baseURL: groqKey ? 'https://api.groq.com/openai/v1' : process.env.NEXT_LLM_URL,
     });
 
     const { object } = await generateObject({
-      model: customOpenai('gpt-4o-mini'),
+      model: customOpenai(groqKey ? 'openai/gpt-oss-20b' : 'gpt-4o-mini'),
       system: systemPrompt,
       prompt: `Here is the current partial transcript of what Agent ${speakingAgent} is saying: "${partialTranscript}".\n\nShould Agent ${listeningAgent} interrupt?`,
       schema: z.object({
         shouldInterrupt: z.boolean().describe('True if the listening agent should interrupt right now.'),
-        injectText: z.string().optional().describe('The 1-sentence counter-argument the listening agent should use to interrupt.'),
-        reason: z.string().optional().describe('Why the interruption was triggered.'),
+        injectText: z.string().nullable().describe('The 1-sentence counter-argument the listening agent should use to interrupt.'),
+        reason: z.string().nullable().describe('Why the interruption was triggered.'),
       }),
     });
 

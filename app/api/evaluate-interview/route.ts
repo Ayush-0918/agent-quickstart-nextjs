@@ -13,17 +13,17 @@ const evaluationSchema = z.object({
     relevance: z.number().min(0).max(10),
   }),
   shouldIntervene: z.boolean(),
-  action: z.enum(['CONTINUE', 'FOLLOW_UP', 'INTERRUPT', 'CHALLENGE']).optional(),
-  mood: z.enum(['CALM', 'CURIOUS', 'IMPRESSED', 'SKEPTICAL', 'CONFUSED', 'PRESSURING', 'FRUSTRATED', 'ENCOURAGING']).optional(),
-  confidence: z.number().min(0).max(100).optional(),
-  reason: z.string().optional(),
-  severity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
-  feedback: z.string().optional(),
+  action: z.enum(['CONTINUE', 'FOLLOW_UP', 'INTERRUPT', 'CHALLENGE']).nullable(),
+  mood: z.enum(['CALM', 'CURIOUS', 'IMPRESSED', 'SKEPTICAL', 'CONFUSED', 'PRESSURING', 'FRUSTRATED', 'ENCOURAGING']).nullable(),
+  confidence: z.number().min(0).max(100).nullable(),
+  reason: z.string().nullable(),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).nullable(),
+  feedback: z.string().nullable(),
   strengths: z.array(z.string()),
   weaknesses: z.array(z.string()),
-  followUpDirection: z.string().optional(),
-  interventionText: z.string().optional(),
-  privateNotes: z.string().optional().describe("Private notes regarding the candidate's performance. Keep this hidden from the candidate."),
+  followUpDirection: z.string().nullable(),
+  interventionText: z.string().nullable(),
+  privateNotes: z.string().nullable().describe("Private notes regarding the candidate's performance. Keep this hidden from the candidate."),
 });
 
 export async function POST(request: NextRequest) {
@@ -67,7 +67,7 @@ You must also determine if a "Coach" intervention is necessary.
 7. Include 'privateNotes' for the interviewer's internal dashboard (max 2 sentences).`;
 
     const { object } = await generateObject({
-      model: customOpenai(groqKey ? 'llama-3.1-8b-instant' : 'gpt-4o-mini'),
+      model: customOpenai(groqKey ? 'openai/gpt-oss-120b' : 'gpt-4o-mini'),
       system: systemPrompt,
       prompt: `Full Transcript History:\n\n${transcript}\n\n---\n\nCandidate's Latest Answer to Evaluate:\n\n${latestAnswer}`,
       schema: evaluationSchema,

@@ -16,10 +16,10 @@ const directorSchema = z.object({
     'INTERVIEW_ACTIVE',
   ]),
   action: z.enum(['INVITE_USER', 'COMPANY_REACTION', 'CONTINUE_AI_CONVERSATION', 'NONE']),
-  text: z.string().optional().describe('The generated natural, dynamic conversational text for the agent to speak.'),
-  company: z.string().optional().describe('The extracted company name (or "Undecided" if candidate explicitly says they don\'t know/haven\'t decided).'),
-  companyDetected: z.boolean().optional().describe('True if a company name or "Undecided" was successfully extracted.'),
-  agentId: z.string().optional().describe("The UID of the agent who should say this: '2001' (HR) or '2002' (Hiring Manager)."),
+  text: z.string().nullable().describe('The generated natural, dynamic conversational text for the agent to speak.'),
+  company: z.string().nullable().describe('The extracted company name (or "Undecided" if candidate explicitly says they don\'t know/haven\'t decided).'),
+  companyDetected: z.boolean().nullable().describe('True if a company name or "Undecided" was successfully extracted.'),
+  agentId: z.string().nullable().describe("The UID of the agent who should say this: '2001' (HR) or '2002' (Hiring Manager)."),
 });
 
 export async function POST(request: NextRequest) {
@@ -77,7 +77,7 @@ Keep it extremely natural and brief (1-2 sentences).`;
     }
 
     const { object } = await generateObject({
-      model: customOpenai(groqKey ? 'llama-3.1-8b-instant' : 'gpt-4o-mini'),
+      model: customOpenai(groqKey ? 'openai/gpt-oss-20b' : 'gpt-4o-mini'),
       system: systemPrompt,
       prompt: userPrompt,
       schema: directorSchema,

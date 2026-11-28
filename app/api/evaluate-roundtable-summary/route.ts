@@ -20,21 +20,22 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { topic, transcript, finalDecision } = body;
 
-    const apiKey = process.env.NEXT_LLM_API_KEY || process.env.OPENAI_API_KEY;
+    const groqKey = process.env.GROQ_API_KEY;
+    const apiKey = groqKey || process.env.NEXT_LLM_API_KEY || process.env.OPENAI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: 'Missing API key' }, { status: 500 });
     }
 
     const customOpenai = createOpenAI({
       apiKey,
-      baseURL: process.env.NEXT_LLM_URL,
+      baseURL: groqKey ? 'https://api.groq.com/openai/v1' : process.env.NEXT_LLM_URL,
     });
 
     const systemPrompt = `You are a silent Roundtable Recorder. Your job is to read the full conversation transcript of an AI Roundtable discussion (Agent A CHALLENGER, Agent B ANALYST, and the Host / User) and summarize the session based on the Host's final decision: "${finalDecision}".
 Extract the core positions, reactions of both agents to the final decision, key arguments, and the key turning point. Make it professional and concise.`;
 
     const { object } = await generateObject({
-      model: customOpenai('gpt-4o-mini'),
+      model: customOpenai(groqKey ? 'openai/gpt-oss-120b' : 'gpt-4o-mini'),
       system: systemPrompt,
       prompt: `Transcript:\n\n${transcript}\n\nHost's Final Decision: "${finalDecision}"`,
       schema: summarySchema,

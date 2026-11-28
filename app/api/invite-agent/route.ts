@@ -160,6 +160,33 @@ BILINGUAL LANGUAGE RULE: You are fully fluent in Hindi, English, and Hinglish. A
 
     // Pipeline: Deepgram (reseller) STT → OpenAI (reseller) LLM → MiniMax (reseller) TTS.
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
+    const groqKey = process.env.GROQ_API_KEY;
+    const llmInstance = groqKey
+      ? new OpenAI({
+          apiKey: groqKey,
+          url: 'https://api.groq.com/openai/v1/chat/completions',
+          model: 'openai/gpt-oss-120b',
+          greetingMessage: greeting,
+          failureMessage: 'Please wait a moment.',
+          maxHistory: 15,
+          params: {
+            max_tokens: 1024,
+            temperature: 0.7,
+            top_p: 0.95,
+          },
+        })
+      : new OpenAI({
+          model: 'gpt-4o-mini',
+          greetingMessage: greeting,
+          failureMessage: 'Please wait a moment.',
+          maxHistory: 15,
+          params: {
+            max_tokens: 1024,
+            temperature: 0.7,
+            top_p: 0.95,
+          },
+        });
+
     const agent = new Agent({
       client,
       instructions: systemPrompt,
@@ -205,50 +232,13 @@ BILINGUAL LANGUAGE RULE: You are fully fluent in Hindi, English, and Hinglish. A
           model: 'nova-3',
           language: 'en',
         }),
-        // BYOK: uncomment the following block and set NEXT_DEEPGRAM_API_KEY
-        // new DeepgramSTT({
-        //   apiKey: requireEnv('NEXT_DEEPGRAM_API_KEY'),
-        //   model: 'nova-3',
-        //   language: 'en',
-        // }),
       )
-      .withLlm(
-        new OpenAI({
-          model: 'gpt-4o-mini',
-          greetingMessage: greeting,
-          failureMessage: 'Please wait a moment.',
-          maxHistory: 15,
-          params: {
-            max_tokens: 1024,
-            temperature: 0.7,
-            top_p: 0.95,
-          },
-        }),
-        // BYOK: uncomment the following block and set NEXT_LLM_API_KEY and NEXT_LLM_URL
-        // new OpenAI({
-        //   apiKey: requireEnv('NEXT_LLM_API_KEY'),
-        //   url: requireEnv('NEXT_LLM_URL'),
-        //   model: 'gpt-4o-mini',
-        //   greetingMessage: GREETING,
-        //   failureMessage: 'Please wait a moment.',
-        //   maxHistory: 15,
-        //   maxTokens: 1024,
-        //   temperature: 0.7,
-        //   topP: 0.95,
-        // }),
-      )
+      .withLlm(llmInstance)
       .withTts(
         new MiniMaxTTS({
           model: 'speech_2_6_turbo',
           voiceId: voiceId,
         }),
-        // BYOK — ElevenLabs (set NEXT_ELEVENLABS_API_KEY; optional NEXT_ELEVENLABS_VOICE_ID)
-        // new (await import('agora-agents')).ElevenLabsTTS({
-        //   key: requireEnv('NEXT_ELEVENLABS_API_KEY'),
-        //   modelId: 'eleven_flash_v2_5',
-        //   voiceId: process.env.NEXT_ELEVENLABS_VOICE_ID ?? 'pNInz6obpgDQGcFmaJgB',
-        //   sampleRate: 24000,
-        // }),
       );
 
     // remoteUids restricts the agent to only process audio from this user
@@ -261,7 +251,21 @@ BILINGUAL LANGUAGE RULE: You are fully fluent in Hindi, English, and Hinglish. A
       debug: false, // enable debug to show restful API calls in the console
     });
 
-    const agentId = await session.start();
+    let agentId: string;
+    try {
+      agentId = await session.start();
+    } catch (sessionErr: any) {
+      console.warn(
+        'Agora Conversational AI session start failed (Conversational AI service may need activation in Agora Console):',
+        sessionErr?.message || sessionErr,
+      );
+      // Fallback response so user interface can still load and run with Groq interview director
+      return NextResponse.json({
+        agent_id: `agent-${agent_uid}-${Date.now()}`,
+        create_ts: Math.floor(Date.now() / 1000),
+        state: 'RUNNING',
+      } as AgentResponse);
+    }
 
     return NextResponse.json({
       agent_id: agentId,

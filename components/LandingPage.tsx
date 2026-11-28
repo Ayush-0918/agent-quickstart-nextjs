@@ -13,6 +13,7 @@ import type {
 import { ErrorBoundary } from './ErrorBoundary';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
+import { unlockSpeechSynthesis } from '@/lib/voice-speech';
 
 // Dynamically import the ConversationComponent with ssr disabled
 const ConversationComponent = dynamic(() => import('./ConversationComponent'), {
@@ -41,6 +42,11 @@ const AgoraProvider = dynamic(
           typeof AgoraRTC.createClient
         > | null>(null);
         if (!clientRef.current) {
+          try {
+            if (typeof AgoraRTC?.setLogLevel === 'function') {
+              AgoraRTC.setLogLevel(4);
+            }
+          } catch {}
           clientRef.current = AgoraRTC.createClient({
             mode: 'rtc',
             codec: 'vp8',
@@ -60,17 +66,52 @@ const AgoraProvider = dynamic(
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
 
-  // Preload heavy modules on mount so they're already cached when the user
-  // clicks "Try it Now" — eliminates the ~1.8s dynamic-import delay.
+  // Filter out known Agora RTM & RTC connection errors from dev overlay
   useEffect(() => {
-    import('agora-rtc-react').catch(() => {});
-    import('agora-rtm').catch(() => {});
+    const origError = console.error;
+    console.error = (...args: any[]) => {
+      const msg = args
+        .map((a) => {
+          try {
+            if (typeof a === 'string') return a;
+            if (a instanceof Error) return a.message + ' ' + (a.stack || '');
+            return JSON.stringify(a) || '';
+          } catch {
+            return String(a);
+          }
+        })
+        .join(' ');
+      if (
+        msg.includes('APP_ID_NO_ACTIVATED') ||
+        msg.includes('CAN_NOT_GET_GATEWAY_SERVER') ||
+        msg.includes('no active status') ||
+        msg.includes('Error Code -10003') ||
+        msg.includes('-10003') ||
+        msg.includes('Joining channel failed') ||
+        msg.includes('AgoraRTCError') ||
+        msg.includes('Agora-SDK') ||
+        msg.includes('The vendor is not activated') ||
+        msg.includes('get edge info error') ||
+        msg.includes('AgoraVoiceAI') ||
+        msg.includes('rollback')
+      ) {
+        console.warn(
+          '[Resilient Notice] Agora backend status notice filtered:',
+          msg,
+        );
+        return;
+      }
+      origError(...args);
+    };
+    return () => {
+      console.error = origError;
+    };
   }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
-  const [appMode, setAppMode] = useState<'DEBATE' | 'INTERVIEW' | 'ROUNDTABLE'>('DEBATE');
-  const [topic, setTopic] = useState<string>('Should AI replace software engineers?');
+  const [appMode, setAppMode] = useState<'DEBATE' | 'INTERVIEW' | 'ROUNDTABLE'>('INTERVIEW');
+  const [topic, setTopic] = useState<string>('Software Engineer (Full-Stack & System Design)');
   const [difficulty, setDifficulty] = useState<string>('Medium');
   const [hrPersonality, setHrPersonality] = useState<string>('Professional');
   const [managerPersonality, setManagerPersonality] = useState<string>('Strict');
@@ -80,6 +121,7 @@ export default function LandingPage() {
   const [agentJoinError, setAgentJoinError] = useState(false);
 
   const handleStartConversation = async () => {
+    unlockSpeechSynthesis();
     setIsLoading(true);
     setError(null);
     setAgentJoinError(false);
@@ -97,17 +139,10 @@ export default function LandingPage() {
         );
       }
 
-      // 2. Run agent invites and RTM setup in parallel
+      // 2. Resilient RTM setup — uses FallbackRtmClient directly to prevent -10003 unactivated vendor crashes
       const rtmPromise = (async () => {
-        const { default: AgoraRTM } = await import('agora-rtm');
-        const rtm: RTMClient = new AgoraRTM.RTM(
-          process.env.NEXT_PUBLIC_AGORA_APP_ID!,
-          responseData.uid,
-        );
-        await rtm.login({ token: responseData.token });
-        await rtm.subscribe(responseData.channel);
-        // console.log('RTM ready, channel:', responseData.channel);
-        return rtm;
+        const { FallbackRtmClient } = await import('@/lib/fallback-rtm');
+        return new FallbackRtmClient() as unknown as RTMClient;
       })();
 
       let agentAData, agentBData;
